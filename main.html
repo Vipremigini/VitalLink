@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VitalLink Dashboard Demo</title>
+    
+    <!-- Tailwind CSS (No build step required) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom scrollbar for better look */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 flex h-screen overflow-hidden">
+
+    <!-- SIDEBAR -->
+    <aside class="w-64 bg-slate-900 text-white flex flex-col fixed left-0 top-0 h-full shadow-xl z-20">
+        <!-- Brand -->
+        <div class="p-6 border-b border-slate-700">
+            <div class="flex items-center gap-2 mb-1">
+                <i data-lucide="activity" class="text-blue-400 h-8 w-8"></i>
+                <h1 class="text-2xl font-bold tracking-tight">Vital<span class="text-blue-400">Link</span></h1>
+            </div>
+            <p class="text-xs text-slate-400">Integrated Health Supply</p>
+        </div>
+
+        <!-- Navigation Menu (Dynamic) -->
+        <div class="p-4 flex-1" id="nav-container">
+            <!-- Nav Items injected by JS -->
+        </div>
+
+        <!-- Role Switcher -->
+        <div class="p-4 bg-slate-950 border-t border-slate-800">
+            <p class="text-xs text-slate-500 mb-2">Simulate Role:</p>
+            <div class="flex gap-2">
+                <button onclick="app.setRole('doctor')" class="role-btn flex-1 py-1 text-xs rounded border border-slate-800 text-slate-500 hover:bg-slate-800 transition-colors" id="btn-role-doctor">Doctor</button>
+                <button onclick="app.setRole('pharmacy')" class="role-btn flex-1 py-1 text-xs rounded border border-slate-800 text-slate-500 hover:bg-slate-800 transition-colors" id="btn-role-pharmacy">Pharm</button>
+                <button onclick="app.setRole('admin')" class="role-btn flex-1 py-1 text-xs rounded border border-slate-800 text-slate-500 hover:bg-slate-800 transition-colors" id="btn-role-admin">Admin</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 ml-64 flex flex-col h-full relative">
+        
+        <!-- Header -->
+        <header class="bg-white h-16 border-b border-slate-200 sticky top-0 z-10 flex items-center justify-between px-8 shadow-sm">
+            <h2 class="text-lg font-semibold capitalize text-slate-700" id="header-title">
+                Dashboard
+            </h2>
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <span class="text-xs font-medium text-slate-600">Online</span>
+                </div>
+                <div id="user-avatar" class="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-md">
+                    D
+                </div>
+            </div>
+        </header>
+
+        <!-- Notification Toast -->
+        <div id="notification" class="fixed top-20 right-8 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg flex items-center gap-2 transition-transform duration-300 translate-x-full z-50">
+            <i data-lucide="check-circle" class="w-5 h-5"></i>
+            <span id="notification-text">Action Successful</span>
+        </div>
+
+        <!-- Dynamic Content Area -->
+        <div id="app-content" class="flex-1 overflow-y-auto p-8 fade-in">
+            <!-- Views injected by JS -->
+        </div>
+
+    </main>
+
+    <!-- LOGIC SCRIPT -->
+    <script>
+        // --- 1. MOCK DATA & STATE ---
+        const INITIAL_INVENTORY = [
+            { id: 1, name: 'Paracetamol 500mg', type: 'Tablet', stock: 2500, minLevel: 500, category: 'Fever', unit: 'strips' },
+            { id: 2, name: 'Metformin 500mg', type: 'Tablet', stock: 85, minLevel: 200, category: 'Diabetes', unit: 'strips' }, // Low
+            { id: 3, name: 'Amoxicillin 250mg', type: 'Capsule', stock: 800, minLevel: 300, category: 'Antibiotic', unit: 'caps' },
+            { id: 4, name: 'Insulin Glargine', type: 'Vial', stock: 12, minLevel: 25, category: 'Diabetes', unit: 'vials' }, // Low
+            { id: 5, name: 'Amlodipine 5mg', type: 'Tablet', stock: 1200, minLevel: 400, category: 'Hypertension', unit: 'strips' },
+            { id: 6, name: 'ORS Packets', type: 'Sachet', stock: 5000, minLevel: 1000, category: 'Dehydration', unit: 'packs' },
+        ];
+
+        const INITIAL_PATIENTS = [
+            { id: 'P001', name: 'Ramesh Kumar', age: 45, gender: 'M', abhaId: '91-2234-5566-1212', lastVisit: '2023-10-12' },
+            { id: 'P002', name: 'Lakshmi Devi', age: 62, gender: 'F', abhaId: '91-8899-7766-3344', lastVisit: '2023-10-15' },
+            { id: 'P003', name: 'Anjali Singh', age: 28, gender: 'F', abhaId: '91-1122-3344-5566', lastVisit: '2023-11-01' },
+        ];
+
+        const MENU_ITEMS = {
+            doctor: [
+                { id: 'consult', label: 'Consultation', icon: 'stethoscope' },
+                { id: 'patients', label: 'Patient History', icon: 'users' },
+            ],
+            pharmacy: [
+                { id: 'dispense', label: 'Dispense Queue', icon: 'clipboard-list' },
+                { id: 'inventory', label: 'Stock Management', icon: 'pill' },
+            ],
+            admin: [
+                { id: 'overview', label: 'District Overview', icon: 'layout-dashboard' },
+                { id: 'analytics', label: 'Analytics & AI', icon: 'trending-up' },
+            ]
+        };
+
+        const APP_STATE = {
+            role: 'doctor',
+            activeTab: 'consult',
+            inventory: [...INITIAL_INVENTORY],
+            patients: [...INITIAL_PATIENTS],
+            prescriptions: [],
+            // Temp UI State
+            selectedPatientId: '',
+            selectedMeds: []
+        };
+
+        // --- 2. CONTROLLER (LOGIC) ---
+        const app = {
+            init: () => {
+                app.renderSidebar();
+                app.renderHeader();
+                app.renderContent();
+                app.updateRoleButtons();
+                lucide.createIcons();
+            },
+
+            setRole: (role) => {
+                APP_STATE.role = role;
+                // Default tabs
+                if (role === 'doctor') APP_STATE.activeTab = 'consult';
+                else if (role === 'pharmacy') APP_STATE.activeTab = 'dispense';
+                else APP_STATE.activeTab = 'overview';
+                
+                app.init();
+            },
+
+            setTab: (tabId) => {
+                APP_STATE.activeTab = tabId;
+                app.renderSidebar();
+                app.renderHeader();
+                app.renderContent();
+                lucide.createIcons();
+            },
+
+            // Doctor Actions
+            addToPad: () => {
+                const medSelect = document.getElementById('med-select');
+                const qtyInput = document.getElementById('med-qty');
+                
+                const medId = parseInt(medSelect.value);
+                const qty = parseInt(qtyInput.value);
+
+                if (!medId || qty <= 0) return;
+
+                const med = APP_STATE.inventory.find(m => m.id === medId);
+                APP_STATE.selectedMeds.push({ ...med, qty });
+                
+                // Reset inputs
+                medSelect.value = '';
+                qtyInput.value = '10';
+                
+                app.renderContent(); // Re-render to show list
+            },
+
+            submitPrescription: () => {
+                const patientId = document.getElementById('patient-select').value;
+                if (!patientId || APP_STATE.selectedMeds.length === 0) return;
+
+                const patient = APP_STATE.patients.find(p => p.id === patientId);
+                
+                const newRx = {
+                    id: `RX-${Date.now().toString().slice(-4)}`,
+                    patientId: patientId,
+                    patientName: patient.name,
+                    abhaId: patient.abhaId,
+                    date: new Date().toLocaleDateString(),
+                    items: [...APP_STATE.selectedMeds],
+                    status: 'Pending'
+                };
+
+                APP_STATE.prescriptions.push(newRx);
+                APP_STATE.selectedMeds = []; // Clear Pad
+                APP_STATE.selectedPatientId = ''; // Clear Patient
+                
+                app.showNotification('Prescription sent to Pharmacy!');
+                app.renderContent();
+            },
+
+            // Pharmacy Actions
+            dispenseRx: (rxId) => {
+                const rx = APP_STATE.prescriptions.find(r => r.id === rxId);
+                if (!rx) return;
+
+                // Reduce Stock
+                rx.items.forEach(rxItem => {
+                    const inventoryItem = APP_STATE.inventory.find(i => i.id === rxItem.id);
+                    if (inventoryItem) {
+                        inventoryItem.stock -= rxItem.qty;
+                    }
+                });
+
+                // Update Status
+                rx.status = 'Dispensed';
+                app.showNotification(`Dispensed order for ${rx.patientName}`);
+                app.renderContent();
+            },
+
+            showNotification: (msg) => {
+                const notif = document.getElementById('notification');
+                const text = document.getElementById('notification-text');
+                text.innerText = msg;
+                notif.classList.remove('translate-x-full');
+                setTimeout(() => notif.classList.add('translate-x-full'), 3000);
+            },
+
+            updateRoleButtons: () => {
+                document.querySelectorAll('.role-btn').forEach(btn => {
+                    btn.classList.remove('bg-slate-700', 'text-white', 'border-slate-600');
+                    btn.classList.add('bg-transparent', 'text-slate-500', 'border-slate-800');
+                });
+                const activeBtn = document.getElementById(`btn-role-${APP_STATE.role}`);
+                if (activeBtn) {
+                    activeBtn.classList.add('bg-slate-700', 'text-white', 'border-slate-600');
+                    activeBtn.classList.remove('bg-transparent', 'text-slate-500');
+                }
+                
+                const avatar = document.getElementById('user-avatar');
+                avatar.innerText = APP_STATE.role.charAt(0).toUpperCase();
+            }
+        };
+
+        // --- 3. VIEW RENDERERS (HTML GENERATORS) ---
+        
+        app.renderSidebar = () => {
+            const container = document.getElementById('nav-container');
+            const items = MENU_ITEMS[APP_STATE.role];
+            
+            container.innerHTML = `
+                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 ml-2">Menu</p>
+                <div class="space-y-2">
+                    ${items.map(item => `
+                        <button onclick="app.setTab('${item.id}')" 
+                            class="w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${APP_STATE.activeTab === item.id ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/50' : 'text-slate-300 hover:bg-slate-800'}">
+                            <i data-lucide="${item.icon}" class="w-5 h-5"></i>
+                            <span class="font-medium">${item.label}</span>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+        };
+
+        app.renderHeader = () => {
+            const title = document.getElementById('header-title');
+            title.innerHTML = `${APP_STATE.role} Portal <span class="text-slate-400 font-normal">/ ${APP_STATE.activeTab.replace(/([A-Z])/g, ' $1').trim()}</span>`;
+        };
+
+        app.renderContent = () => {
+            const container = document.getElementById('app-content');
+            container.innerHTML = ''; // Clear current view
+            
+            // Route to correct view
+            if (APP_STATE.role === 'doctor') {
+                if (APP_STATE.activeTab === 'consult') container.innerHTML = views.doctorConsult();
+                else container.innerHTML = views.doctorPatients();
+            } else if (APP_STATE.role === 'pharmacy') {
+                if (APP_STATE.activeTab === 'dispense') container.innerHTML = views.pharmacyDispense();
+                else container.innerHTML = views.pharmacyInventory();
+            } else {
+                container.innerHTML = views.adminOverview();
+            }
+            
+            // Re-initialize icons for new content
+            lucide.createIcons();
+            
+            // Attach input listener for patient select persistence
+            if (document.getElementById('patient-select')) {
+                document.getElementById('patient-select').value = APP_STATE.selectedPatientId || "";
+                document.getElementById('patient-select').addEventListener('change', (e) => {
+                    APP_STATE.selectedPatientId = e.target.value;
+                });
+            }
+        };
+
+        // --- 4. VIEW TEMPLATES ---
+        const views = {
+            doctorConsult: () => {
+                const hasPatient = APP_STATE.selectedPatientId !== '';
+                const hasMeds = APP_STATE.selectedMeds.length > 0;
+                
+                return `
+                <div class="max-w-5xl mx-auto fade-in">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-2">New Consultation</h2>
+                    <p class="text-slate-500 mb-8">Create digital prescriptions linked to ABHA ID.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- Left: Patient -->
+                        <div class="md:col-span-1 space-y-4">
+                            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                <h3 class="font-semibold text-slate-700 mb-4 flex items-center gap-2"><i data-lucide="users" class="w-4 h-4"></i> Select Patient</h3>
+                                <select id="patient-select" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="">-- Choose Patient --</option>
+                                    ${APP_STATE.patients.map(p => `<option value="${p.id}">${p.name} (${p.abhaId})</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Right: Meds -->
+                        <div class="md:col-span-2 space-y-6">
+                            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                <h3 class="font-semibold text-slate-700 mb-4 flex items-center gap-2"><i data-lucide="pill" class="w-4 h-4"></i> Prescription Pad</h3>
+                                
+                                <div class="flex gap-4 mb-4">
+                                    <select id="med-select" class="flex-1 p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none">
+                                        <option value="">Select Medicine...</option>
+                                        ${APP_STATE.inventory.map(m => `<option value="${m.id}">${m.name} (Stock: ${m.stock})</option>`).join('')}
+                                    </select>
+                                    <input type="number" id="med-qty" value="10" class="w-24 p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none">
+                                    <button onclick="app.addToPad()" class="bg-blue-600 text-white px-6 rounded-lg hover:bg-blue-700 font-medium">Add</button>
+                                </div>
+
+                                <!-- List -->
+                                <div class="space-y-2 mb-6 min-h-[100px] border border-dashed border-slate-200 rounded-lg p-4 bg-slate-50">
+                                    ${APP_STATE.selectedMeds.length === 0 ? '<p class="text-slate-400 text-sm text-center">No medicines added yet.</p>' : 
+                                      APP_STATE.selectedMeds.map(m => `
+                                        <div class="flex justify-between items-center p-2 bg-white rounded shadow-sm">
+                                            <span class="text-slate-700 font-medium">${m.name}</span>
+                                            <span class="text-slate-500 text-sm">Qty: ${m.qty} ${m.type}s</span>
+                                        </div>
+                                      `).join('')}
+                                </div>
+
+                                <button onclick="app.submitPrescription()" 
+                                    class="w-full py-4 rounded-lg font-bold text-lg shadow-md transition-all ${hasMeds ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}">
+                                    Issue Prescription
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            },
+
+            doctorPatients: () => {
+                return `
+                <div class="fade-in">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">Patient Records</h2>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50">
+                                <tr>
+                                    <th class="p-4 text-sm font-semibold text-slate-600">Name</th>
+                                    <th class="p-4 text-sm font-semibold text-slate-600">ABHA ID</th>
+                                    <th class="p-4 text-sm font-semibold text-slate-600">Age/Gender</th>
+                                    <th class="p-4 text-sm font-semibold text-slate-600">Last Visit</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${APP_STATE.patients.map(p => `
+                                <tr class="hover:bg-slate-50">
+                                    <td class="p-4 font-medium text-slate-900">${p.name}</td>
+                                    <td class="p-4 text-slate-500 font-mono text-sm">${p.abhaId}</td>
+                                    <td class="p-4 text-slate-500">${p.age} / ${p.gender}</td>
+                                    <td class="p-4 text-slate-500">${p.lastVisit}</td>
+                                </tr>`).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>`;
+            },
+
+            pharmacyDispense: () => {
+                const pending = APP_STATE.prescriptions.filter(p => p.status === 'Pending');
+                
+                return `
+                <div class="fade-in">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">Dispensing Queue</h2>
+                    
+                    <div class="space-y-4">
+                        ${pending.length === 0 ? `
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-10 text-center">
+                             <i data-lucide="clipboard-list" class="mx-auto text-slate-300 mb-4 w-12 h-12"></i>
+                             <p class="text-slate-500 text-lg">No pending prescriptions.</p>
+                        </div>` : ''}
+
+                        ${pending.map(rx => `
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row justify-between gap-6">
+                            <div class="flex-1">
+                                <div class="flex items-center gap-3 mb-2">
+                                    <span class="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-bold rounded">${rx.id}</span>
+                                    <span class="text-slate-400 text-sm">${rx.date}</span>
+                                </div>
+                                <h3 class="font-bold text-lg text-slate-800">${rx.patientName}</h3>
+                                <p class="text-sm text-slate-500 font-mono mb-4">ABHA: ${rx.abhaId}</p>
+                                
+                                <div class="space-y-1">
+                                    ${rx.items.map(item => `
+                                    <div class="text-sm text-slate-700 flex items-center gap-2">
+                                        <i data-lucide="check-circle" class="w-4 h-4 text-green-500"></i>
+                                        ${item.name} <span class="font-semibold">x ${item.qty}</span>
+                                    </div>`).join('')}
+                                </div>
+                            </div>
+                            
+                            <div class="flex flex-col justify-center items-end border-l border-slate-100 pl-6 min-w-[200px]">
+                               <button onclick="app.dispenseRx('${rx.id}')" 
+                                class="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 w-full mb-2 shadow-md">
+                                 Dispense Meds
+                               </button>
+                            </div>
+                        </div>`).join('')}
+                    </div>
+                </div>`;
+            },
+
+            pharmacyInventory: () => {
+                return `
+                <div class="fade-in">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">Live Inventory Stock</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        ${APP_STATE.inventory.map(item => {
+                            const isLow = item.stock < item.minLevel;
+                            return `
+                            <div class="p-6 rounded-xl border shadow-sm ${isLow ? 'bg-red-50 border-red-200' : 'bg-white border-slate-200'}">
+                                <div class="flex justify-between items-start mb-4">
+                                    <div>
+                                        <h3 class="font-bold text-lg ${isLow ? 'text-red-800' : 'text-slate-800'}">${item.name}</h3>
+                                        <p class="text-sm text-slate-500">${item.category}</p>
+                                    </div>
+                                    ${isLow ? '<i data-lucide="alert-triangle" class="text-red-500 w-6 h-6"></i>' : ''}
+                                </div>
+                                <div class="flex justify-between items-end">
+                                    <div>
+                                        <p class="text-xs text-slate-500 uppercase font-semibold">Current Stock</p>
+                                        <p class="text-3xl font-bold ${isLow ? 'text-red-600' : 'text-slate-700'}">${item.stock}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="text-xs text-slate-500 uppercase font-semibold">Min Level</p>
+                                        <p class="text-sm font-medium text-slate-600">${item.minLevel} ${item.unit}</p>
+                                    </div>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>`;
+            },
+
+            adminOverview: () => {
+                const lowStockCount = APP_STATE.inventory.filter(i => i.stock < i.minLevel).length;
+                const criticalItems = APP_STATE.inventory.filter(i => i.stock < i.minLevel);
+                
+                return `
+                <div class="fade-in">
+                    <div class="flex justify-between items-center mb-8">
+                        <div>
+                            <h2 class="text-3xl font-bold text-slate-900">District Command Center</h2>
+                            <p class="text-slate-500">Kanchipuram District, Tamil Nadu</p>
+                        </div>
+                    </div>
+
+                    <!-- Cards -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <p class="text-slate-500 text-sm font-medium uppercase">Total Stock Value</p>
+                            <h3 class="text-3xl font-bold text-slate-800 mt-2">₹12.5L</h3>
+                         </div>
+                         <div class="bg-white p-6 rounded-xl shadow-sm border-2 ${lowStockCount > 0 ? 'border-red-400 bg-red-50' : 'border-slate-200'}">
+                            <div class="flex justify-between">
+                                <div>
+                                    <p class="text-sm font-medium uppercase ${lowStockCount > 0 ? 'text-red-600' : 'text-slate-500'}">Stock Alerts</p>
+                                    <h3 class="text-3xl font-bold mt-2 ${lowStockCount > 0 ? 'text-red-700' : 'text-slate-800'}">${lowStockCount}</h3>
+                                </div>
+                                ${lowStockCount > 0 ? '<i data-lucide="alert-triangle" class="text-red-500 w-8 h-8"></i>' : ''}
+                            </div>
+                            ${lowStockCount > 0 ? '<p class="text-xs text-red-600 mt-2 font-medium">Immediate action required</p>' : ''}
+                         </div>
+                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <p class="text-slate-500 text-sm font-medium uppercase">Active PHCs</p>
+                            <h3 class="text-3xl font-bold text-slate-800 mt-2">42</h3>
+                         </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                            <h3 class="font-bold text-lg text-slate-800 mb-6">Stock Availability Map</h3>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="p-4 border border-slate-100 rounded-lg flex items-center justify-between bg-green-50">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                                        <p class="font-medium text-slate-800">PHC Adyar</p>
+                                    </div>
+                                    <span class="text-xs font-bold px-2 py-1 rounded bg-green-200 text-green-800">Good</span>
+                                </div>
+                                <div class="p-4 border border-slate-100 rounded-lg flex items-center justify-between ${lowStockCount > 0 ? 'bg-red-50' : ''}">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-3 h-3 rounded-full ${lowStockCount > 0 ? 'bg-red-500 animate-pulse' : 'bg-green-500'}"></div>
+                                        <p class="font-medium text-slate-800">CHC Tambaram</p>
+                                    </div>
+                                    <span class="text-xs font-bold px-2 py-1 rounded ${lowStockCount > 0 ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'}">${lowStockCount > 0 ? 'Critical' : 'Good'}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- AI Panel -->
+                        <div class="bg-slate-900 text-white rounded-xl shadow-lg p-6">
+                            <div class="flex items-center gap-2 mb-6 border-b border-slate-700 pb-4">
+                                <i data-lucide="bot" class="text-blue-400"></i>
+                                <div>
+                                    <h3 class="font-bold text-lg">AI Recommendations</h3>
+                                    <p class="text-xs text-slate-400">VitalLink Intelligence</p>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-4">
+                                ${lowStockCount > 0 ? `
+                                <div class="bg-red-500/10 border border-red-500/30 p-4 rounded-lg">
+                                    <p class="text-sm font-semibold text-red-300 mb-1 flex items-center gap-2"><i data-lucide="alert-triangle" class="w-3 h-3"></i> Critical Shortage</p>
+                                    <p class="text-xs text-slate-300 mb-3">${criticalItems[0].name} is dangerously low.</p>
+                                    <button class="w-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded">Auto-Generate Indent</button>
+                                </div>` : '<div class="p-4 bg-green-500/10 rounded-lg"><p class="text-sm text-green-400">System Healthy</p></div>'}
+
+                                <div class="bg-slate-800 p-4 rounded-lg">
+                                    <p class="text-xs text-purple-300 font-semibold mb-2">PREDICTIVE INSIGHT</p>
+                                    <p class="text-sm text-slate-300">Dengue cases rising in neighboring district.</p>
+                                    <div class="mt-3 flex gap-2">
+                                        <button class="flex-1 bg-slate-700 hover:bg-slate-600 text-xs py-2 rounded text-slate-200">Ignore</button>
+                                        <button class="flex-1 bg-blue-600 hover:bg-blue-700 text-xs py-2 rounded font-medium">Stock Paracetamol</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            }
+        };
+
+        // --- 5. INITIALIZE ---
+        window.onload = app.init;
+
+    </script>
+</body>
+</html>
